@@ -9,7 +9,7 @@ from assistant import SUGGESTIONS, num
 from engine import EXAMPLE_DATA, THRESHOLDS, WHY, analyze, display_status, stock_scenario
 from general_ai import GENERAL_SUGGESTIONS, MODES, respond
 
-ASSETS = Path(__file__).with_name("assets")
+ROOT = Path(__file__).resolve().parent
 PAGES = ("Beranda", "Analisis Persediaan", "Tanya StockWise")
 STATUS = {
     "KRITIS": ("Stok kritis", "danger"),
@@ -23,7 +23,17 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="collapsed",
 )
-st.html(f"<style>{(ASSETS / 'stockwise.css').read_text(encoding='utf-8')}</style>")
+def asset_path(name):
+    for directory in (ROOT / "assets", ROOT):
+        path = directory / name
+        if path.is_file():
+            return path
+    return None
+
+
+stylesheet = asset_path("stockwise.css")
+if stylesheet:
+    st.html(f"<style>{stylesheet.read_text(encoding='utf-8')}</style>")
 
 
 def navigate(page):
@@ -81,11 +91,18 @@ def show_comparison(title, values, unit):
 
 
 @st.cache_data
-def warehouse_photo():
-    return base64.b64encode((ASSETS / "gudang.jpg").read_bytes()).decode("ascii")
+def warehouse_photo(path):
+    return base64.b64encode(path.read_bytes()).decode("ascii")
 
 
 def home():
+    photo = asset_path("gudang.jpg")
+    image = ""
+    if photo and stylesheet:
+        image = (
+            f'<img src="data:image/jpeg;base64,{warehouse_photo(photo)}" '
+            'alt="Lorong gudang dengan rak penyimpanan palet">'
+        )
     st.html(f'''
     <section class="hero">
       <div class="hero-copy">
@@ -93,7 +110,7 @@ def home():
         <h1>Cek stok<br>bahan baku</h1>
         <p>Lihat berapa lama stok bisa bertahan, kapan perlu pesan ulang, dan apa yang perlu dicek sebelum pasokan berikutnya datang.</p>
       </div>
-      <img src="data:image/jpeg;base64,{warehouse_photo()}" alt="Lorong gudang dengan rak penyimpanan palet">
+      {image}
     </section>
     ''')
     with st.container(key="home_actions"):

@@ -1,0 +1,164 @@
+:root {
+    --surface: #f7f5ef;
+    --white: #fffefa;
+    --ink: #252c25;
+    --muted: #575f55;
+    --line: #dedfd5;
+    --green: #283d32;
+    --orange: #efaa75;
+}
+
+.stApp { background: var(--surface); color: var(--ink); }
+[data-testid="stHeader"] { background: var(--surface); }
+[data-testid="stMainBlockContainer"] {
+    max-width: 1180px;
+    padding: 3.2rem 2.4rem 2.5rem;
+}
+.stApp :is(h1, h2, h3, h4, p, label) { color: var(--ink); }
+.stApp h1 { font-weight: 720; letter-spacing: -.045em; }
+.stApp [data-testid="stCaptionContainer"] p { color: var(--muted); }
+.stApp [data-testid="stToolbar"] { background: transparent; }
+.st-key-stockwise_header {
+    border-bottom: 1px solid var(--line);
+    padding: .45rem 0 1rem;
+    margin-bottom: 1rem;
+}
+.brand { display: flex; align-items: center; gap: .75rem; }
+.brand strong { color: var(--ink); font-size: 1.4rem; letter-spacing: -.055em; }
+.brand-icon {
+    display: grid;
+    justify-items: start;
+    align-content: center;
+    gap: 3px;
+    width: 36px;
+    height: 36px;
+    padding: 8px;
+    background: var(--green);
+    border-radius: 7px;
+}
+.brand-icon i { display: block; height: 3px; width: 100%; background: var(--orange); }
+.brand-icon i:nth-child(2) { width: 74%; }
+.brand-icon i:nth-child(3) { width: 53%; }
+.st-key-stockwise_header [role="radiogroup"] {
+    width: 100%;
+    justify-content: flex-end;
+    gap: .35rem;
+}
+.st-key-stockwise_header [role="radiogroup"] label {
+    border-radius: 6px;
+    padding: .4rem .75rem;
+    margin: 0;
+}
+.st-key-stockwise_header [role="radiogroup"] label:has(input:checked) { background: #e5e9df; }
+.st-key-stockwise_header [role="radiogroup"] label:has(input:focus-visible) {
+    outline: 2px solid #7a512d;
+    outline-offset: 2px;
+}
+.st-key-stockwise_header [role="radiogroup"] label > div:first-child:not([data-testid="stMarkdownContainer"]),
+.st-key-stockwise_header [data-testid="stRadioOption"] > div > div:first-child:not([data-testid="stMarkdownContainer"]) {
+    display: none;
+}
+.st-key-stockwise_header [role="radiogroup"] label p { font-size: .875rem; font-weight: 650; }
+
+.hero {
+    background: var(--green);
+    display: grid;
+    grid-template-columns: 1fr .88fr;
+    overflow: hidden;
+    border-radius: 12px;
+    min-height: 360px;
+}
+.hero-copy { padding: 2.65rem clamp(1.65rem, 4.7vw, 4.25rem) 2.85rem; align-self: center; }
+.hero h1 {
+    color: #fffaf0;
+    font-size: clamp(3.05rem, 6vw, 5.5rem);
+    line-height: .98;
+    letter-spacing: -.065em;
+    margin: .8rem 0 1.25rem;
+    padding: 0;
+}
+.hero p { color: #dce4d9; font-size: 1.05rem; line-height: 1.6; margin: 0; max-width: 29rem; }
+.hero img {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: cover;
+    object-position: center;
+    filter: saturate(.76) sepia(.12);
+}
+.material { display: flex; align-items: center; gap: .5rem; color: #e2e6dc; font-size: .875rem; }
+.material span {
+    border-radius: 4px;
+    color: #402a1c;
+    background: var(--orange);
+    font-weight: 750;
+    padding: .13rem .45rem;
+}
+.st-key-home_actions { max-width: 27rem; margin: .25rem 0 .85rem; }
+.stApp .stButton button, .stApp .stFormSubmitButton button { border-radius: 7px; font-weight: 650; }
+.stApp button[kind="primary"], .stApp button[kind="primaryFormSubmit"] {
+    color: white;
+    background: var(--green);
+    border-color: var(--green);
+}
+.stApp button:is([kind="primary"], [kind="primaryFormSubmit"]) :is(p, span) { color: inherit; }
+.stApp button:is([kind="primary"], [kind="primaryFormSubmit"]):hover { background: #3b5646; }
+.stApp button:is([kind="secondary"], [kind="secondaryFormSubmit"]) { background: var(--white); border-color: var(--line); }
+.stApp button:is([kind="secondary"], [kind="secondaryFormSubmit"]):hover { border-color: #63755d; }
+.stApp button:focus-visible { outline: 2px solid #7a512d; outline-offset: 2px; }
+
+.metric-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--white);
+    margin: 0 0 .35rem;
+}
+.metric { padding: 1.25rem clamp(.75rem, 2.1vw, 1.7rem); }
+.metric + .metric { border-left: 1px solid var(--line); }
+.metric dt { color: var(--muted); font-size: .875rem; }
+.metric dd {
+    color: var(--ink);
+    margin: .22rem 0 0;
+    font-size: clamp(1.5rem, 3.1vw, 2.55rem);
+    letter-spacing: -.06em;
+    line-height: 1.1;
+    font-weight: 680;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.metric small { font-size: .87rem; font-weight: 500; letter-spacing: normal; color: var(--muted); }
+
+.result-note, .comparison {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+}
+.result-note p { margin: .5rem 0 0; }
+.stock-status { display: inline-block; border-radius: 4px; font-weight: 700; padding: .22rem .55rem; font-size: .85rem; }
+.stock-status.danger { color: #842a29; background: #f9ded8; }
+.stock-status.warning { color: #71441d; background: #f6e6ce; }
+.stock-status.good { color: #2d593c; background: #e0ebdb; }
+.comparison h3 { font-size: 1.05rem; font-weight: 690; margin: 0 0 .65rem; padding: 0; }
+.chart-row { margin: .7rem 0; font-size: .875rem; }
+.chart-row > div:first-child { display: flex; justify-content: space-between; gap: .6rem; }
+.track { height: .45rem; background: #f0eee5; margin: .35rem 0 0; border-radius: 3px; }
+.track div { height: 100%; border-radius: inherit; background: #936241; }
+.chart-row:last-child .track div { background: #6a806a; }
+.stApp [data-testid="stForm"],
+.stApp [data-testid="stVerticalBlockBorderWrapper"] { border-color: var(--line); }
+.stApp [data-testid="stForm"] { background: var(--white); border-radius: 8px; }
+
+@media (max-width: 760px) {
+    [data-testid="stMainBlockContainer"] { padding: 4rem 1.1rem 2rem; }
+    .st-key-stockwise_header [role="radiogroup"] { justify-content: flex-start; }
+    .st-key-stockwise_header [role="radiogroup"] label { padding: .3rem .48rem; }
+    .hero { grid-template-columns: 1fr; }
+    .hero-copy { padding: 1.5rem; }
+    .hero img { height: 190px; }
+    .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .metric + .metric:nth-child(odd) { border-left: 0; }
+    .metric:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
