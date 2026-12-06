@@ -1,0 +1,130 @@
+{
+  "validation_note": "Aturan dan ambang bawaan prototipe StockWise; sumber pakar/literatur belum dicantumkan dan perlu validasi.",
+  "thresholds": {
+    "lead_time_long_days": 14,
+    "warehouse_nearly_full_pct": 85,
+    "demand_increase_pct": 0
+  },
+  "rules": [
+    {
+      "id": "R01",
+      "name": "Reorder diperlukan",
+      "if": {
+        "stock_below_rop": true
+      },
+      "then": {
+        "reorder_required": true
+      },
+      "because": "Stok saat ini berada di bawah reorder point."
+    },
+    {
+      "id": "R02",
+      "name": "Evaluasi jumlah pemesanan",
+      "if": {
+        "reorder_required": true,
+        "demand_increasing": true
+      },
+      "then": {
+        "large_order_review": true
+      },
+      "because": "Pengadaan ulang diperlukan dan permintaan meningkat."
+    },
+    {
+      "id": "R03",
+      "name": "Pengadaan mendesak",
+      "if": {
+        "reorder_required": true,
+        "long_lead_time": true
+      },
+      "then": {
+        "urgent_procurement": true
+      },
+      "because": "Pengadaan ulang diperlukan dan lead time pemasok panjang."
+    },
+    {
+      "id": "R04",
+      "name": "Evaluasi kapasitas gudang",
+      "if": {
+        "large_order_review": true,
+        "warehouse_nearly_full": true
+      },
+      "then": {
+        "storage_review": true
+      },
+      "because": "Pemesanan lebih besar sedang dipertimbangkan ketika gudang hampir penuh."
+    },
+    {
+      "id": "R05",
+      "name": "Gunakan pemasok alternatif",
+      "if": {
+        "urgent_procurement": true,
+        "main_supplier_unavailable": true,
+        "backup_supplier_available": true
+      },
+      "then": {
+        "use_backup_supplier": true
+      },
+      "because": "Pengadaan mendesak, pemasok utama tidak tersedia, dan pemasok alternatif tersedia."
+    },
+    {
+      "id": "R06",
+      "name": "Persetujuan manajer",
+      "if": {
+        "large_order_review": true,
+        "urgent_procurement": true
+      },
+      "then": {
+        "manager_approval": true
+      },
+      "because": "Pengadaan mendesak dan ada pertimbangan meningkatkan jumlah pesanan."
+    },
+    {
+      "id": "R07",
+      "name": "Risiko stockout",
+      "if": {
+        "coverage_below_lead_time": true
+      },
+      "then": {
+        "stockout_risk": true
+      },
+      "because": "Perkiraan cakupan stok lebih pendek daripada lead time pemasok."
+    },
+    {
+      "id": "R08",
+      "name": "Eskalasi pemasok",
+      "if": {
+        "reorder_required": true,
+        "main_supplier_unavailable": true,
+        "backup_supplier_available": false
+      },
+      "then": {
+        "supplier_escalation": true
+      },
+      "because": "Pengadaan diperlukan, tetapi pemasok utama dan cadangan tidak tersedia."
+    },
+    {
+      "id": "R09",
+      "name": "Mitigasi risiko stockout",
+      "if": {
+        "stockout_risk": true
+      },
+      "then": {
+        "reorder_required": true,
+        "urgent_procurement": true
+      },
+      "because": "Risiko stockout memicu tindakan pengadaan mendesak meskipun stok belum di bawah ROP."
+    },
+    {
+      "id": "R10",
+      "name": "Konfirmasi pemasok utama",
+      "if": {
+        "urgent_procurement": true,
+        "main_supplier_unavailable": false
+      },
+      "then": {
+        "confirm_main_supplier": true
+      },
+      "because": "Pengadaan mendesak dan pemasok utama masih tersedia."
+    }
+  ]
+}
