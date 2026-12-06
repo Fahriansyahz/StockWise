@@ -1,8 +1,10 @@
 """StockWise — workspace inventori. Mesin inferensi tetap di engine.py."""
 import html
+import os
 import streamlit as st
 from engine import EXAMPLE_DATA, WHY, THRESHOLDS, analyze, display_status, stock_scenario
-from assistant import answer, SUGGESTIONS
+from assistant import SUGGESTIONS
+from general_ai import respond, MODES, GENERAL_SUGGESTIONS
 
 st.set_page_config(page_title='StockWise — Inventory workspace', page_icon='📦', layout='wide', initial_sidebar_state='collapsed')
 
@@ -46,6 +48,8 @@ st.markdown('''<style>
 .sw-chat-card{background:#1a4237;color:#eaf6e9;padding:20px;border-radius:18px;margin:0 0 12px}.sw-chat-card h3{color:white;font-size:18px;padding:0;margin:8px 0}.sw-chat-card p{font-size:12px;color:#ccdfd1;margin:0;line-height:1.5}.sw-chat-card .sw-tag{background:#ffffff10;color:#e6f3e8;border-color:#ffffff26}.sw-chat-mini{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #ffffff22;margin-top:13px;padding-top:12px;font-size:12px}.sw-chat-mini b{color:#d9f48b}
 [data-testid="stChatMessage"]{background:#ffffff;border:1px solid #e0e9e2;border-radius:16px;padding:13px 15px;margin-bottom:8px}[data-testid="stChatInput"]{border-radius:13px}
 @media(max-width:850px){.block-container{padding:2.2rem 1rem}.sw-hero{grid-template-columns:1fr;padding:23px}.sw-metrics{grid-template-columns:repeat(2,1fr)}.sw-grid3,.sw-compare,.sw-findings{grid-template-columns:1fr}.sw-status{grid-template-columns:1fr}.sw-figure,.sw-figure-sub{text-align:left}}
+
+.sw-aihero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:25px 28px;margin:0 0 18px;border:1px solid #d9e6d7;border-radius:24px;background:radial-gradient(ellipse at 92% 10%,#d8efb8 0,transparent 42%),linear-gradient(125deg,#edf5e8,#e5f0e7);color:#192e2a}.sw-aihero h1{font-size:clamp(30px,4vw,48px);line-height:1.05;color:#173d32;letter-spacing:-.055em;margin:6px 0 9px;padding:0}.sw-aihero p{max-width:650px;font-size:14px;color:#506d5c;margin:0}.sw-ai-art{flex:none}.sw-mode-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 17px 13px;color:var(--ink)}.sw-mode-card strong{font-size:17px}.sw-mode-card p{font-size:12px;color:#657971;margin:6px 0 0}.sw-service{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:white;color:#526e61;font-size:12px;margin:4px 0}.sw-service b{color:#214b38;text-align:right}.sw-chat-meter{height:6px;border-radius:20px;overflow:hidden;background:#ffffff24;margin:12px 0 7px}.sw-chat-meter div{height:100%;border-radius:20px}.sw-chat-head{background:#fff;border:1px solid var(--line);border-radius:18px;display:flex;align-items:center;gap:12px;padding:13px 16px;color:#192e2a}.sw-chat-avatar{display:grid;place-items:center;width:41px;height:41px;border-radius:13px;background:#193e33;color:#d9f48b;font-size:13px;font-weight:800;flex:none}.sw-chat-head strong{display:block;font-size:14px}.sw-chat-head small{display:block;color:#657971;font-size:11px}.sw-chat-online{margin-left:auto;font-size:10px;color:#286749;text-align:right}.sw-topicgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:14px}.sw-topicgrid>div{background:#eff5ed;border:1px solid #dce7db;color:#244b37;border-radius:10px;padding:9px;font-size:11px;font-weight:650}.sw-topicgrid b{color:#698f76;font-size:10px;display:block;margin-bottom:3px}.sw-topicgrid small{display:block;color:#5f786b;font-size:10px;margin-top:3px;font-weight:400}.sw-metric .metric-icon{width:30px;height:30px;background:#eaf3e9;border-radius:9px;display:grid;place-items:center;color:#24644a;margin:0 0 9px}.sw-metric .metric-icon svg{width:17px;height:17px}.sw-hero-art{display:block;width:100%;max-height:110px;margin:2px auto 5px}.sw-hero-art svg{width:100%;height:110px}@media(max-width:600px){.sw-aihero{padding:18px}.sw-ai-art{display:none}.sw-topicgrid{grid-template-columns:1fr}.sw-chat-online{display:none}}
 </style>''', unsafe_allow_html=True)
 
 
@@ -81,7 +85,8 @@ def status_view(result):
 def metrics(result):
     d,m=result['input'],result['metrics']
     rows=[('Stok aktual',d['current_stock'],'ton'),('Reorder point',d['reorder_point'],'ton · batas pemesanan'),('Cakupan stok',m['coverage_days'],'hari'),('Lead time',d['lead_time_days'],'hari · waktu tunggu')]
-    html_view('<div class="sw-metrics">'+''.join(f'<div class="sw-metric"><div class="label">{esc(k)}</div><div class="value">{fmt(v)}</div><div class="unit">{esc(u)}</div></div>' for k,v,u in rows)+'</div>')
+    paths=['M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10','M3 6h18 M3 12h18 M3 18h12','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2','M2 6h13v11H2z M15 10h4l3 4v3h-7 M5 20h.01 M18 20h.01']
+    html_view('<div class="sw-metrics">'+''.join(f'<div class="sw-metric"><div class="metric-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg></div><div class="label">{esc(k)}</div><div class="value">{fmt(v)}</div><div class="unit">{esc(u)}</div></div>' for (k,v,u),path in zip(rows,paths))+'</div>')
 
 def comparisons(result):
     d=result['input']; cov=d['current_stock']/d['daily_demand']
@@ -110,7 +115,7 @@ def actions(result):
     st.caption('Saran evaluasi untuk pengguna; aplikasi tidak melakukan pembelian atau menghubungi pemasok.')
 
 def home():
-    html_view('''<div class="sw-hero"><div><span class="sw-tag"><i class="sw-dot"></i> INVENTORY WORKSPACE</span><h1>Kenali stokmu.<br><em>Antisipasi risikonya.</em></h1><p>Periksa kecukupan bahan baku sebelum mengganggu produksi. Temukan kondisi stok, penyebabnya, dan langkah yang perlu dipertimbangkan dalam satu tempat.</p></div><div class="sw-illustration"><small>Inventory health</small><h3>Satu pandangan.<br>Tiga kondisi stok.</h3><div class="sw-mini-row"><div class="sw-mini-item"><i style="background:#f3a0a5"></i>Kritis</div><div class="sw-mini-item"><i style="background:#f2cf80"></i>Perhatian</div><div class="sw-mini-item"><i style="background:#d9f48b"></i>Aman*</div></div><div class="sw-mini-caption">*Menurut aturan model, bukan jaminan pasokan. Ilustrasi kategori, bukan data aktual.</div></div></div>''')
+    html_view('''<div class="sw-hero"><div><span class="sw-tag"><i class="sw-dot"></i> INVENTORY WORKSPACE</span><h1>Kenali stokmu.<br><em>Antisipasi risikonya.</em></h1><p>Periksa kecukupan bahan baku sebelum mengganggu produksi. Temukan kondisi stok, penyebabnya, dan langkah yang perlu dipertimbangkan dalam satu tempat.</p></div><div class="sw-illustration"><small>Inventory health</small><h3>Satu pandangan.<br>Tiga kondisi stok.</h3><div class="sw-hero-art" aria-hidden="true"><svg viewBox="0 0 260 110" fill="none"><path d="M29 32L130 5l101 27v65H29z" fill="#234e40" stroke="#9cc4a7" stroke-width="1.3"/><path d="M29 32h202M48 97V45h164v52M102 45v52M158 45v52M48 70h164" stroke="#9cc4a7" stroke-width="1.3"/><g fill="#7aaa82" stroke="#c6e5bc"><rect x="55" y="52" width="40" height="15" rx="2"/><rect x="110" y="52" width="40" height="15" rx="2"/><rect x="165" y="52" width="40" height="15" rx="2"/><rect x="55" y="77" width="40" height="15" rx="2"/><rect x="110" y="77" width="40" height="15" rx="2"/></g><circle cx="217" cy="87" r="19" fill="#d9f48b"/><path d="m209 87 6 6 11-12" stroke="#173d32" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="sw-mini-row"><div class="sw-mini-item"><i style="background:#f3a0a5"></i>Kritis</div><div class="sw-mini-item"><i style="background:#f2cf80"></i>Perhatian</div><div class="sw-mini-item"><i style="background:#d9f48b"></i>Aman*</div></div><div class="sw-mini-caption">*Menurut aturan model, bukan jaminan pasokan. Ilustrasi kategori, bukan data aktual.</div></div></div>''')
     left,right=st.columns([1,2.6])
     with left: st.button('Mulai analisis  →',type='primary',use_container_width=True,on_click=goto,args=('Analisis Persediaan',))
     section('Cara kerja dalam 3 langkah','Polypropylene (PP)')
@@ -166,36 +171,71 @@ def analysis_page():
         st.button('Tanya hasil ini  →',type='primary',use_container_width=True,on_click=goto,args=('Tanya StockWise',))
     st.caption('Prototipe berbasis aturan. Ambang model masih memerlukan validasi pakar atau literatur.')
 
+def api_config():
+    # Keys are read server-side, never sent to the browser or committed to GitHub.
+    key=os.getenv('OPENAI_API_KEY','')
+    model=os.getenv('OPENAI_MODEL','gpt-4.1-mini')
+    try:
+        key=st.secrets.get('OPENAI_API_KEY',key)
+        model=st.secrets.get('OPENAI_MODEL',model)
+    except FileNotFoundError:
+        pass
+    return str(key).strip(), str(model).strip() or 'gpt-4.1-mini'
+
+
 def assistant_page():
-    heading('Workspace / 02','Ada yang ingin ditanyakan?','Tanya StockWise tentang hasil analisis terakhir, tanpa perlu membaca aturan teknis.')
     result=st.session_state.get('result')
     history=st.session_state.setdefault('chat_history',[])
-    left,right=st.columns([2.15,1],gap='large')
-    chosen=None
+    key,model=api_config()
+    html_view('''<div class="sw-aihero"><div><div class="sw-overline">STOCKWISE / ASSISTANT</div><h1>Ruang untuk bertanya.</h1><p>Dari kondisi stok hingga ide dan pengetahuan umum — pilih topikmu dan mulai percakapan.</p></div><div class="sw-ai-art" aria-hidden="true"><svg width="154" height="100" viewBox="0 0 154 100" fill="none"><rect x="16" y="18" width="91" height="61" rx="20" fill="#cfe8d8" stroke="#5d9678"/><path d="M37 76l-5 13 19-11" fill="#cfe8d8" stroke="#5d9678"/><rect x="49" y="5" width="91" height="58" rx="19" fill="#193e33"/><path d="M115 59l10 12-24-9" fill="#193e33"/><circle cx="73" cy="34" r="4" fill="#d9f48b"/><circle cx="94" cy="34" r="4" fill="#d9f48b"/><circle cx="115" cy="34" r="4" fill="#d9f48b"/><path d="M14 8v10M9 13h10M143 82v12M137 88h12" stroke="#68a382" stroke-width="2" stroke-linecap="round"/></svg></div></div>''')
+    left,right=st.columns([2.05,1],gap='large')
+    chosen=None; chosen_mode=None
     with right:
+        html_view('<div class="sw-mode-card"><div class="sw-overline">MODE PERCAKAPAN</div><strong>Pilih cara menjawab</strong><p>Otomatis mengenali topik. Kamu juga bisa memilih mode secara langsung.</p></div>')
+        mode=st.selectbox('Mode jawaban',MODES,key='sw_hybrid_mode',label_visibility='collapsed')
+        state='Siap dikonfigurasi' if key else 'Belum diaktifkan'
+        html_view(f'<div class="sw-service"><span>● Sistem pakar lokal</span><b>Aktif</b></div><div class="sw-service"><span>✦ AI umum</span><b>{esc("API dikonfigurasi" if key else state)}</b></div>')
         if result:
             d=result['input']; fg,bg,label=tone(result)
-            html_view(f'<div class="sw-chat-card"><span class="sw-tag">KONTEKS AKTIF</span><h3>Polypropylene (PP)</h3><p>{esc(label)} · hasil analisis terakhir</p><div class="sw-chat-mini"><span>Stok aktual<br><b>{fmt(d["current_stock"])} ton</b></span><span>Cakupan<br><b>{fmt(result["metrics"]["coverage_days"])} hari</b></span></div></div>')
+            cov=d['current_stock']/d['daily_demand']; lead=d['lead_time_days']; width=min(100,100*cov/lead) if lead>0 else 100
+            html_view(f'<div class="sw-chat-card"><span class="sw-tag">DATA ANALISIS TERAKHIR</span><h3>Polypropylene (PP)</h3><p>{esc(label)}</p><div class="sw-chat-mini"><span>Stok aktual<br><b>{fmt(d["current_stock"])} ton</b></span><span>Cakupan<br><b>{fmt(cov)} hari</b></span></div><div class="sw-chat-meter"><div style="width:{width:.2f}%;background:{"#d9f48b" if cov>=lead else "#f3a0a5"}"></div></div><p>Cakupan dibanding waktu tunggu {fmt(lead)} hari.</p></div>')
         else:
-            html_view('<div class="sw-chat-card"><span class="sw-tag">BELUM ADA ANALISIS</span><h3>Mulai dari data stok</h3><p>Asisten bisa menjelaskan input, tetapi belum punya konteks kondisi persediaanmu.</p></div>')
+            html_view('<div class="sw-chat-card"><span class="sw-tag">KONTEKS STOK</span><h3>Belum ada analisis</h3><p>Mulai analisis untuk pertanyaan terkait kondisi persediaan aktual.</p></div>')
             st.button('Buka analisis  →',use_container_width=True,on_click=goto,args=('Analisis Persediaan',))
-        st.markdown('**Pertanyaan cepat**')
-        for i,q in enumerate(SUGGESTIONS):
-            if st.button(q,key=f'quick_modern_{i}',use_container_width=True): chosen=q
-        if st.button('Hapus percakapan',key='clear_modern',use_container_width=True): history.clear()
-        st.caption('Asisten berbasis aturan, bukan AI generatif. Jawaban mengikuti analisis terakhir.')
+        if st.button('Percakapan baru',key='clear_hybrid',use_container_width=True): history.clear()
+        st.caption(f'{sum(x.get("role")=="user" for x in history)} pertanyaan dalam sesi ini sebelum pengiriman berikutnya.')
+        st.caption('AI umum menggunakan layanan eksternal jika diaktifkan. Jangan masukkan data sensitif. Hasil stok tidak dikirim otomatis.')
     with left:
-        conversation=st.container(height=390,border=True)
-        prompt=st.chat_input('Tanya tentang kondisi persediaan…',max_chars=500,key='chat_modern')
-        question=prompt or chosen
-        if question and question.strip():
-            question=question.strip(); history.extend([{'role':'user','content':question},{'role':'assistant','content':answer(question,result)}])
+        html_view('<div class="sw-chat-head"><div class="sw-chat-avatar">SW</div><div><strong>StockWise Assistant</strong><small>Asisten inventori & pengetahuan umum</small></div><span class="sw-chat-online">● Asisten lokal aktif</span></div>')
+        conversation=st.container(height=420,border=True)
         with conversation:
             with st.chat_message('assistant',avatar='📦'):
-                st.markdown('**Halo, saya StockWise!**\n\nMau memahami kondisi stok atau mencari tahu langkah berikutnya? Pilih pertanyaan cepat atau ketik pertanyaanmu sendiri.')
+                st.markdown('**Halo! Mau bahas apa hari ini?**\n\nAku bisa bantu memahami hasil analisis persediaan. Kamu juga bisa bertanya tentang materi kuliah, teknologi, atau topik lainnya melalui mode Umum.')
+                html_view('<div class="sw-topicgrid"><div><b>01</b> Persediaan <small>Hasil analisis & tindakan</small></div><div><b>02</b> Belajar <small>Konsep & penjelasan</small></div><div><b>03</b> Ide <small>Teknologi & kreativitas</small></div></div>')
             for item in history:
-                with st.chat_message(item['role'],avatar='📦' if item['role']=='assistant' else None): st.markdown(item['content'])
-        st.caption('Riwayat percakapan direset saat analisis baru dijalankan.')
+                with st.chat_message(item['role'],avatar='📦' if item['role']=='assistant' else None):
+                    if item['role']=='assistant':
+                        st.caption('Sistem pakar · Forward chaining' if item.get('source','stock')=='stock' else ('AI umum · OpenAI' if item.get('ok',True) else 'AI umum · pemberitahuan'))
+                    st.markdown(item['content'])
+        html_view('<div class="sw-overline">MULAI DENGAN PERTANYAAN</div>')
+        prompts=GENERAL_SUGGESTIONS if mode=='Umum' else SUGGESTIONS if mode=='Persediaan' else (SUGGESTIONS[0],SUGGESTIONS[3],GENERAL_SUGGESTIONS[0],GENERAL_SUGGESTIONS[1])
+        cols=st.columns(2)
+        for i,q in enumerate(prompts):
+            if cols[i%2].button(q,key=f'quick_hybrid_{mode}_{i}',use_container_width=True):
+                chosen=q; chosen_mode='Umum' if q in GENERAL_SUGGESTIONS else 'Persediaan'
+        prompt=st.chat_input('Tulis pertanyaanmu di sini…',max_chars=1500,key='chat_hybrid')
+        question=prompt or chosen
+        if question and question.strip():
+            question=question.strip()
+            with conversation:
+                with st.chat_message('user'): st.markdown(question)
+                with st.chat_message('assistant',avatar='📦'):
+                    with st.spinner('Menyiapkan jawaban…'):
+                        reply=respond(question,result,mode=mode if prompt else chosen_mode,history=history,api_key=key,model=model)
+                    st.caption('Sistem pakar · Forward chaining' if reply['source']=='stock' else ('AI umum · OpenAI' if reply['ok'] else 'AI umum · pemberitahuan'))
+                    st.markdown(reply['content'])
+            history.extend([{'role':'user','content':question,'source':reply['source'],'ok':reply['ok']},{'role':'assistant',**reply}])
+        st.caption('Riwayat direset saat analisis persediaan baru dijalankan. AI umum tidak memiliki akses internet langsung.')
 
 # Dropdown di header, tanpa sidebar dan tanpa halaman panduan.
 brand,nav=st.columns([2.5,1],vertical_alignment='center')
