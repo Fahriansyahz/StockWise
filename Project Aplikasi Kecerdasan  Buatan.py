@@ -1,16 +1,19 @@
 """Antarmuka StockWise untuk analisis persediaan dan tanya jawab."""
 import base64
-import os
+import json
+import math
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
+import altair as alt
 import streamlit as st
 
-from assistant import SUGGESTIONS, num
-from engine import EXAMPLE_DATA, THRESHOLDS, WHY, analyze, display_status, stock_scenario
-from general_ai import GENERAL_SUGGESTIONS, MODES, respond
+from assistant import SUGGESTIONS, answer, num
+from engine import EXAMPLE_DATA, RULES, THRESHOLDS, WHY, analyze, display_status, stock_scenario
 
 ROOT = Path(__file__).resolve().parent
-PAGES = ("Beranda", "Analisis Persediaan", "Tanya StockWise")
+PAGES = ("Beranda", "Analisis Persediaan", "Riwayat", "Tanya StockWise")
 STATUS = {
     "KRITIS": ("Stok kritis", "danger"),
     "MENDESAK": ("Pengadaan mendesak", "warning"),
@@ -106,7 +109,6 @@ def home():
     st.html(f'''
     <section class="hero">
       <div class="hero-copy">
-        <div class="material"><span>PP</span> Polypropylene</div>
         <h1>Cek stok<br>bahan baku</h1>
         <p>Lihat berapa lama stok bisa bertahan, kapan perlu pesan ulang, dan apa yang perlu dicek sebelum pasokan berikutnya datang.</p>
       </div>
@@ -122,14 +124,14 @@ def home():
             )
         with right:
             st.button(
-                "Tanya StockWise", on_click=navigate, args=(PAGES[2],),
+                "Tanya StockWise", on_click=navigate, args=(PAGES[3],),
                 icon=":material/forum:", use_container_width=True,
             )
 
     result = st.session_state.get("result")
     st.subheader("Ringkasan stok")
     if result:
-        st.caption("Dari analisis terakhir di sesi ini.")
+        st.caption(f"Analisis terakhir · {material_name(result)}")
         data = result["input"]
         show_status(result)
     else:
@@ -138,9 +140,22 @@ def home():
     metric_strip(data, data["current_stock"] / data["daily_demand"])
 
 
+def material_name(result):
+    return result["input"].get("material", "Polypropylene (PP)")
+
+
 def analysis_form():
     data = st.session_state.get("last_input", EXAMPLE_DATA)
     with st.form("inventory"):
+        material = st.text_input(
+            "Nama bahan baku", value=data.get("material", "Polypropylene (PP)"), max_chars=80,
+        )
+        auto_rop = st.checkbox("Hitung batas pesan ulang otomatis", value=data.get("auto_rop", False))
+        safety_stock = st.number_input(
+            "Stok pengaman untuk perhitungan otomatis (ton)", min_value=0.,
+            value=float(data.get("safety_stock", 0.)), step=1.,
+            help="Batas pesan ulang = kebutuhan harian × waktu tunggu + stok pengaman.",
+        )
         left, right = st.columns(2, gap="large")
         with left:
             st.markdown("#### Stok dan pemakaian")
@@ -153,7 +168,7 @@ def analysis_form():
                 step=.5, help=WHY["daily_demand"],
             )
             rop = st.number_input(
-                "Batas pesan ulang (ton)", min_value=0., value=float(data["reorder_point"]),
+                "Batas pesan ulang manual (ton)", min_value=0., value=float(data["reorder_point"]),
                 step=5., help=WHY["reorder_point"],
             )
             trend = st.number_input(
@@ -184,8 +199,14 @@ def analysis_form():
         )
     if not submitted:
         return
+    if not material.strip():
+        st.error("Isi nama bahan baku sebelum menjalankan analisis.")
+        return
     values = dict(
-        current_stock=stock, daily_demand=daily, reorder_point=rop, demand_change_pct=trend,
+        material=material.strip(), auto_rop=auto_rop, safety_stock=safety_stock,
+        current_stock=stock, daily_demand=daily,
+        reorder_point=daily * lead + safety_stock if auto_rop else rop,
+        demand_change_pct=trend,
         lead_time_days=lead, warehouse_utilization_pct=warehouse,
         main_supplier_available=main == options[0], backup_supplier_available=backup == options[0],
     )
@@ -194,6 +215,8 @@ def analysis_form():
     except ValueError as exc:
         st.error(str(exc))
         return
+    date = datetime.now(ZoneInfo("Asia/Jakarta")).isoformat(timespec="microseconds")
+    st.session_state.setdefault("inventory_history", []).append({"date": date, "input": values})
     st.session_state.update(result=result, last_input=values)
     st.session_state["chat_history"] = []
 
@@ -223,18 +246,23 @@ def show_findings(result):
 
 def analysis_page():
     st.title("Analisis persediaan")
-    st.write("Sesuaikan data Polypropylene (PP) dengan kondisi gudang dan pemasokmu.")
+    st.write("Isi data bahan baku dalam ton. Pilih batas pesan ulang manual atau otomatis.")
     analysis_form()
     result = st.session_state.get("result")
     if not result:
         return
 
     st.divider()
-    st.subheader("Hasil analisis")
+    st.subheader(f"Hasil analisis · {material_name(result)}")
     show_status(result)
     data = result["input"]
     coverage = data["current_stock"] / data["daily_demand"]
     metric_strip(data, coverage)
+    if data.get("auto_rop"):
+        st.caption(
+            f"Batas pesan ulang otomatis: {num(data['daily_demand'])} ton/hari × "
+            f"{num(data['lead_time_days'])} hari + {num(data['safety_stock'])} ton stok pengaman."
+        )
     left, right = st.columns(2)
     with left:
         show_comparison(
@@ -248,6 +276,9 @@ def analysis_page():
             (("Cakupan stok", coverage), ("Waktu tunggu", data["lead_time_days"])),
             "hari",
         )
+    with st.expander("Lihat proyeksi stok", expanded=True):
+        show_projection(data)
+    show_rules(result)
     st.subheader("Yang perlu ditindaklanjuti")
     recommendations = result["recommendations"]
     if recommendations:
@@ -256,104 +287,164 @@ def analysis_page():
         st.write("Belum ada tindak lanjut yang dipicu aturan. Pantau perubahan stok dan pasokan.")
     show_findings(result)
     st.button(
-        "Tanya soal hasil ini", on_click=navigate, args=(PAGES[2],),
+        "Tanya soal hasil ini", on_click=navigate, args=(PAGES[3],),
         icon=":material/forum:",
     )
 
 
-def api_config():
-    key = os.getenv("OPENAI_API_KEY", "")
-    model = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
-    try:
-        key = st.secrets.get("OPENAI_API_KEY", key)
-        model = st.secrets.get("OPENAI_MODEL", model)
-    except FileNotFoundError:
-        pass
-    return str(key).strip(), str(model).strip() or "gpt-4.1-mini"
+def show_projection(data):
+    lead = data["lead_time_days"]
+    days = max(1, lead)
+    daily = data["daily_demand"]
+    stock = data["current_stock"]
+    points = [{"Hari": 0, "Stok (ton)": stock}]
+    depletion = stock / daily
+    if 0 < depletion < days:
+        points.append({"Hari": round(depletion, 4), "Stok (ton)": 0})
+    points.append({"Hari": days, "Stok (ton)": max(0, stock - daily * days)})
+    line = alt.Chart(alt.Data(values=points)).mark_area(
+        line={"color": "#315b47"}, color="#a8cdb5", opacity=0.55, point=True,
+    ).encode(x="Hari:Q", y="Stok (ton):Q", tooltip=["Hari:Q", "Stok (ton):Q"])
+    arrival = alt.Chart(alt.Data(values=[{"Hari": lead}])).mark_rule(
+        color="#a65a30", strokeDash=[5, 4], size=2,
+    ).encode(x="Hari:Q", tooltip=[alt.Tooltip("Hari:Q", title="Waktu tunggu pemasok")])
+    st.altair_chart((line + arrival).properties(height=235), use_container_width=True)
+    st.caption("Garis putus-putus menunjukkan waktu tunggu pemasok. Proyeksi memakai pemakaian harian tetap tanpa pasokan masuk.")
 
 
-def show_message(item):
-    role = item["role"]
-    with st.chat_message(role, avatar=":material/inventory_2:" if role == "assistant" else None):
-        if role == "assistant":
-            if item.get("source", "stock") == "stock":
-                st.caption("Sistem pakar StockWise")
-            elif item.get("ok", True):
-                st.caption("Jawaban umum · OpenAI")
+def show_rules(result):
+    with st.expander(f"Penelusuran aturan · {len(result['trace'])}/{len(RULES)} aktif"):
+        st.caption(
+            f"Ambang prototipe: waktu tunggu panjang > {THRESHOLDS['lead_time_long_days']} hari, "
+            f"gudang hampir penuh > {THRESHOLDS['warehouse_nearly_full_pct']}%, "
+            f"dan kenaikan permintaan > {THRESHOLDS['demand_increase_pct']}%. "
+            "Ambang perlu divalidasi dengan data operasional."
+        )
+        for step in result["trace"]:
+            st.markdown(f"**{step['step']}. {step['rule_id']} · {step['rule_name']}**")
+            st.write(step["reason"])
+        active = set(result["fired_rules"])
+        inactive = [rule["id"] for rule in RULES if rule["id"] not in active]
+        if inactive:
+            st.caption("Aturan yang tidak terpicu: " + ", ".join(inactive))
+
+
+def import_history(file):
+    entries = json.load(file)
+    if not isinstance(entries, list):
+        raise ValueError("Berkas riwayat harus berisi daftar analisis.")
+    imported = []
+    for entry in entries:
+        date = datetime.fromisoformat(entry["date"])
+        data = entry["input"]
+        if not isinstance(data, dict):
+            raise ValueError("Data persediaan tidak valid.")
+        material = data.get("material", "Polypropylene (PP)")
+        if date.tzinfo is None or not isinstance(material, str) or not material.strip():
+            raise ValueError("Nama bahan atau waktu analisis tidak valid.")
+        for key, default in EXAMPLE_DATA.items():
+            if isinstance(default, bool):
+                if type(data[key]) is not bool:
+                    raise ValueError("Status pemasok tidak valid.")
+            elif type(data[key]) not in (float, int) or not math.isfinite(data[key]):
+                raise ValueError("Angka persediaan tidak valid.")
+        analyze(data)
+        imported.append({"date": date.isoformat(), "input": data})
+    return imported
+
+
+def history_page():
+    st.title("Riwayat persediaan")
+    st.caption("Riwayat tersedia selama sesi ini. Unduh salinan JSON untuk dibuka kembali di sesi berikutnya.")
+    history = st.session_state.setdefault("inventory_history", [])
+    with st.expander("Impor salinan riwayat"):
+        file = st.file_uploader("Pilih berkas riwayat StockWise", type="json")
+        if st.button("Impor riwayat", disabled=file is None):
+            try:
+                imported = import_history(file)
+            except (ValueError, KeyError, TypeError, OverflowError):
+                st.error("Berkas riwayat tidak valid. Gunakan JSON hasil ekspor StockWise.")
             else:
-                st.caption("Status layanan umum")
-        st.markdown(item["content"])
+                by_entry = {json.dumps(item, sort_keys=True): item for item in history + imported}
+                history[:] = by_entry.values()
+                st.success("Riwayat berhasil dimuat.")
+    if not history:
+        st.info("Belum ada catatan. Jalankan analisis persediaan untuk membuat catatan pertama.")
+        return
+    materials = sorted({item["input"].get("material", "Polypropylene (PP)") for item in history})
+    material = st.selectbox("Bahan baku", materials)
+    rows = []
+    ordered = sorted(history, key=lambda item: datetime.fromisoformat(item["date"]))
+    for item in ordered:
+        result = analyze(item["input"])
+        if material_name(result) == material:
+            rows.append({
+                "Waktu": datetime.fromisoformat(item["date"]).astimezone(ZoneInfo("Asia/Jakarta")).isoformat(),
+                "Stok (ton)": result["input"]["current_stock"],
+                "Cakupan (hari)": result["metrics"]["coverage_days"],
+                "Status": STATUS[result["status"]][0],
+            })
+    st.subheader(f"{material} · {len(rows)} analisis")
+    metric = st.radio("Grafik", ["Stok (ton)", "Cakupan (hari)"], horizontal=True)
+    trend = alt.Chart(alt.Data(values=rows)).mark_line(color="#315b47", point=True).encode(
+        x=alt.X("Waktu:T", title="Waktu analisis"), y=alt.Y(f"{metric}:Q"),
+        tooltip=["Waktu:N", "Stok (ton):Q", "Cakupan (hari):Q", "Status:N"],
+    )
+    st.altair_chart(trend.properties(height=235), use_container_width=True)
+    st.dataframe(list(reversed(rows)), hide_index=True, use_container_width=True)
+    st.download_button(
+        "Unduh riwayat semua bahan", json.dumps(history, ensure_ascii=False, indent=2),
+        "riwayat-stockwise.json", mime="application/json",
+    )
 
 
-def chat_context(result, api_key):
-    with st.container(border=True):
-        st.markdown("#### Data stok")
-        if result:
-            data = result["input"]
-            st.html(status_label(result))
-            st.write(
-                f"**{num(data['current_stock'])} ton** tersedia · "
-                f"cakupan **{num(result['metrics']['coverage_days'])} hari**"
-            )
-        else:
-            st.write("Belum ada data analisis di sesi ini.")
-        st.button("Buka analisis", on_click=navigate, args=(PAGES[1],), use_container_width=True)
-    if not api_key:
-        st.caption("Tanya jawab umum belum aktif. Pertanyaan persediaan tetap tersedia.")
-    else:
-        st.caption("Pertanyaan umum diproses oleh OpenAI. Hasil analisis stok tidak ikut dikirim.")
+def show_message(role, content):
+    with st.chat_message(role, avatar=":material/inventory_2:" if role == "assistant" else None):
+        st.markdown(content)
 
 
 def assistant_page():
     st.title("Tanya StockWise")
-    st.write("Tanyakan hasil analisis stok atau bahas topik lain lewat mode Umum.")
+    st.write("Tanyakan status stok, kecukupan bahan, aturan yang aktif, atau tindak lanjut.")
     result = st.session_state.get("result")
     history = st.session_state.setdefault("chat_history", [])
-    key, model = api_config()
     left, right = st.columns([2.3, 1], gap="large")
 
-    with right:
-        mode = st.selectbox("Topik percakapan", MODES, key="sw_hybrid_mode")
-        chat_context(result, key)
-        if history and st.button("Hapus percakapan", use_container_width=True):
+    with right, st.container(border=True):
+        if result:
+            st.subheader(material_name(result))
+            st.html(status_label(result))
+            st.write(f"Cakupan **{num(result['metrics']['coverage_days'])} hari**")
+        else:
+            st.write("Belum ada hasil analisis.")
+        st.button("Buka analisis", on_click=navigate, args=(PAGES[1],), use_container_width=True)
+        if history and st.button("Hapus percakapan"):
             history.clear()
             st.rerun()
 
     with left:
-        thread = st.container(height=360, border=True)
+        thread = st.container(height=340, border=True)
         with thread:
             if not history:
-                with st.chat_message("assistant", avatar=":material/inventory_2:"):
-                    st.write("Halo! Ada yang ingin kamu tanyakan?")
+                show_message("assistant", "Halo! Apa yang ingin kamu cek dari persediaanmu?")
             for item in history:
-                show_message(item)
-
-        prompts = {
-            "Persediaan": SUGGESTIONS[:2],
-            "Umum": GENERAL_SUGGESTIONS[:2],
-            "Otomatis": (SUGGESTIONS[0], GENERAL_SUGGESTIONS[1]),
-        }[mode]
+                if item.get("source", "stock") == "stock":
+                    show_message(item["role"], item["content"])
         chosen = None
-        for column, question in zip(st.columns(2), prompts):
+        for column, question in zip(st.columns(2), SUGGESTIONS[:2]):
             with column:
                 if st.button(question, use_container_width=True):
                     chosen = question
-
-        prompt = st.chat_input("Tulis pertanyaan…", max_chars=1500)
+        prompt = st.chat_input("Tulis pertanyaan persediaan…", max_chars=1500)
         question = (prompt or chosen or "").strip()
         if question:
-            question_mode = mode
-            if not prompt:
-                question_mode = "Umum" if question in GENERAL_SUGGESTIONS else "Persediaan"
+            reply = answer(question, result)
             with thread:
-                with st.chat_message("user"):
-                    st.markdown(question)
-                with st.spinner("Menyiapkan jawaban…"):
-                    reply = respond(question, result, question_mode, history, key, model)
-                show_message({"role": "assistant", **reply})
+                show_message("user", question)
+                show_message("assistant", reply)
             history.extend((
-                {"role": "user", "content": question, "source": reply["source"], "ok": reply["ok"]},
-                {"role": "assistant", **reply},
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": reply},
             ))
 
 
@@ -372,5 +463,5 @@ def header():
     return page
 
 
-VIEWS = dict(zip(PAGES, (home, analysis_page, assistant_page)))
+VIEWS = dict(zip(PAGES, (home, analysis_page, history_page, assistant_page)))
 VIEWS[header()]()
